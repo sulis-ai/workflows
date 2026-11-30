@@ -5,7 +5,26 @@ versioning: [SemVer](https://semver.org/). A release is a `vX.Y.Z` git tag.
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-11-30
+
+### Upgrading from 0.12.2
+- **`EngineContext` takes a new required port, `external_tool`** (`ExternalToolPort`, D44). A host
+  with no `EXTERNAL` Tools can pass one that refuses every call.
+- **A hand-off to a `MUTATION` or `SIDE_EFFECT` Tool now takes a claim** (D37), as an inline `CODE`
+  dispatch always did. A second caller during the hand-off is told `STEP_RUNNING`. A host that
+  drives hand-offs through its own claims adapter should check that the caller reporting a step
+  can still advance it.
+- **Validation refuses more**, each with a refused fixture: `invalidates` (D38), `loop.counts:
+  FAILURES` on a `ROUTE` loop (D33), `note_into` or `answer_into` on a non-`REPLACE` channel (D27,
+  D41), a process call whose `out:` never captures its ending (D40), and one whose ending is not
+  routed for every value it can take (D43, V19). Definitions that relied
+  on these being ignored now fail to load.
+
 ### Added
+- **`examples/upsert-a-content-type/`** (#62): a worked Process that makes or changes a content
+  type: read, draft, check, try, approve, save. Fourteen definitions, a pure reference check of
+  the add-only rule, and a README whose every claim names its test.
+- **Licence:** the project is licensed under Apache-2.0 (#60).
 - **D48 (WP-03 Part 3):** closes WP-03's own last part — the eighth and final originally planned
   PR across WP-03/WP-04/WP-05 is now built, tested and merged. `V11` refuses a `PARALLEL`'s
   `branches`/`join` naming no real node, and a `JOIN` reachable from other than exactly one
