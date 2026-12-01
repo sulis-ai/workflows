@@ -5,6 +5,14 @@ versioning: [SemVer](https://semver.org/). A release is a `vX.Y.Z` git tag.
 
 ## [Unreleased]
 
+## [0.13.2] — 2026-12-01
+
+### Fixed
+- **A gate inside a called process takes the decision addressed to it** (#67, D50). Approving a gate
+  in a called Process was lost on its way down, and the same question was asked again. The decision
+  now travels with the scope it was given for, and only the gate at that scope takes it. Runs whose
+  gates are all at the top level behave as before.
+
 ## [0.13.1] — 2026-12-01
 
 ### Fixed
