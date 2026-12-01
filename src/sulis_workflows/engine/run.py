@@ -2574,7 +2574,9 @@ _CALL_SCOPE_SEGMENT_RE = re.compile(r"^(?P<node>.+)\.call\[(?P<baseline>[1-9]\d*
 
 
 def _call_scope(scope: str, node_id: str, baseline: int) -> str:
-    return f"{scope}/{node_id}" if baseline == 0 else f"{scope}/{node_id}.call[{baseline}]"
+    return (
+        f"{scope}/{node_id}" if baseline == 0 else f"{scope}/{node_id}.call[{baseline}]"
+    )
 
 
 async def _drive_parallel_branches(
