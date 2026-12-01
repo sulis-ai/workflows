@@ -5,6 +5,16 @@ versioning: [SemVer](https://semver.org/). A release is a `vX.Y.Z` git tag.
 
 ## [Unreleased]
 
+## [0.13.1] — 2026-12-01
+
+### Fixed
+- **A process call re-reached by a loop runs its child again** (#64, D49). Each visit of a
+  process-calling step now runs its child in a scope of its own (`{scope}/{node}.call[n]` from the
+  second visit on). Before, a re-reached call re-read its first visit's finished child, so a draft
+  sent back for review got the first draft's result again. Runs that never loop back through a
+  call are unchanged, their scopes included. Spec section 9.3 now says how a call's child scope is
+  named.
+
 ## [0.13.0] — 2026-11-30
 
 ### Upgrading from 0.12.2
