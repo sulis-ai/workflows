@@ -54,6 +54,7 @@ honest, tested slice over a guessed-at complete one):
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import re
 import time
 from collections.abc import Mapping
@@ -435,15 +436,21 @@ async def _report_gate_decision(
             f"report() called for gate {node_id!r} with no decision output"
         )
     top_scope = scope.split("/")[0]
-    result = await _drive_scope(
-        process,
-        _scope_def_for_process(process),
-        run_id,
-        top_scope,
-        ctx,
-        inputs,
-        host_inputs,
-        pending_decision=(node_id, "agent", output),
+    result = await _drive_with_pending(
+        scope,
+        node_id,
+        "agent",
+        output,
+        _drive_scope(
+            process,
+            _scope_def_for_process(process),
+            run_id,
+            top_scope,
+            ctx,
+            inputs,
+            host_inputs,
+            pending_decision=(node_id, "agent", output),
+        ),
     )
     return result.answer
 
@@ -581,15 +588,21 @@ async def decide(
         payload = {"verdict": verdict, "note": note, "subject": subject}
 
     top_scope = scope.split("/")[0]
-    result = await _drive_scope(
-        process,
-        _scope_def_for_process(process),
-        run_id,
-        top_scope,
-        ctx,
-        inputs,
-        host_inputs,
-        pending_decision=(gate_id, "person", payload),
+    result = await _drive_with_pending(
+        scope,
+        gate_id,
+        "person",
+        payload,
+        _drive_scope(
+            process,
+            _scope_def_for_process(process),
+            run_id,
+            top_scope,
+            ctx,
+            inputs,
+            host_inputs,
+            pending_decision=(gate_id, "person", payload),
+        ),
     )
     return result.answer
 
@@ -782,6 +795,38 @@ async def heartbeat(
 # --------------------------------------------------------------------------- driving --
 
 
+# D50: the decision a `decide()` or a gate's `report()` carries, with the scope and gate it is for, for the length of that
+# one call only (set and reset around it; nothing is kept between calls, §12.1). `_drive_scope` replays from the top and
+# descends into called Processes, `PARALLEL` branches and `FOR_EACH` items; a gate takes the decision only at its own scope.
+# Before this the decision was matched by gate id alone and passed to the top level only, so a gate inside a called
+# Process never saw it and was asked again (and a top-level gate sharing a nested gate's id could take the wrong one).
+_PENDING_DECISION: contextvars.ContextVar[
+    tuple[str, str, str, Mapping[str, Any]] | None
+] = contextvars.ContextVar("sulis_workflows_pending_decision", default=None)
+
+
+async def _drive_with_pending(
+    scope: str, gate_id: str, kind: str, payload: Mapping[str, Any], drive
+):
+    token = _PENDING_DECISION.set((scope, gate_id, kind, payload))
+    try:
+        return await drive
+    finally:
+        _PENDING_DECISION.reset(token)
+
+
+def _pending_for(scope: str, node_id: str, explicit):
+    """The decision this gate should apply now: the call's own (scope and gate both match) when there is one, else the
+    explicit argument as before for any caller that does not set it."""
+    carried = _PENDING_DECISION.get()
+    if carried is not None:
+        target_scope, gate_id, kind, payload = carried
+        return (kind, payload) if target_scope == scope and gate_id == node_id else None
+    if explicit is not None and explicit[0] == node_id:
+        return (explicit[1], explicit[2])
+    return None
+
+
 async def _drive_scope(
     process: Process,
     scope_def: _ScopeDef,
@@ -951,12 +996,7 @@ async def _drive_scope(
                     run_id,
                     scope,
                     ctx,
-                    pending_decision=(
-                        (pending_decision[1], pending_decision[2])
-                        if pending_decision is not None
-                        and pending_decision[0] == node_id
-                        else None
-                    ),
+                    pending_decision=_pending_for(scope, node_id, pending_decision),
                     produced_by=produced_by,
                 )
                 if advance.took_loop:

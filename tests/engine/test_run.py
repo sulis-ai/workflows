@@ -4214,6 +4214,149 @@ def test_a_made_up_or_misplaced_call_scope_is_refused(scope):
         )
 
 
+def test_a_gate_inside_a_called_process_is_decided_once_and_the_parent_continues():
+    """§9.3: a gate in a child is surfaced through the top-level run at the child's scope and decided there. Found on
+    1 Dec 2026 (sulis-ai/operations, the governing loop nested one level down): after decide() PERMIT at the child's
+    scope, the same gate was asked again instead of the child ending and the parent continuing."""
+    from sulis_workflows.definition.model import CallResult, InlineProcess
+
+    call_tool = Tool(
+        header=_header("ask-inside", "TOOL"),
+        output={
+            "ending": OutputSpec(
+                type="enum[YES, NO, ESCALATED, FAILED, FORBIDDEN, CANCELLED]"
+            )
+        },
+        controls=(),
+        mechanism=Mechanism(
+            kind="PROCESS",
+            process=InlineProcess(
+                start="ok",
+                nodes={
+                    "ok": GateNode(
+                        id="ok",
+                        kind="APPROVAL",
+                        asks="Fine?",
+                        deciders=(Decider(kind="person", permission="approve.thing"),),
+                        on={
+                            "PERMIT": RouteTarget(end="YES"),
+                            "DENY": RouteTarget(end="NO"),
+                        },
+                    ),
+                },
+                state={},
+                endings={
+                    "YES": Ending(outcome="SUCCESS", says="Yes."),
+                    "NO": Ending(outcome="STOPPED", says="No."),
+                },
+            ),
+            result=CallResult(
+                outputs={},
+                endings={
+                    "YES": "YES",
+                    "NO": "NO",
+                    "ESCALATED": "ESCALATED",
+                    "FAILED": "FAILED",
+                    "FORBIDDEN": "FORBIDDEN",
+                    "CANCELLED": "CANCELLED",
+                },
+            ),
+        ),
+        effect="QUERY",
+        permission="workflows.ask-inside.dispatch",
+    )
+    parent = Process(
+        header=_header("parent-gate-inside", "PROCESS"),
+        start="ask",
+        permission="workflows.parent-gate-inside.start",
+        state={
+            "ending": StateChannel(
+                type="enum[YES, NO, ESCALATED, FAILED, FORBIDDEN, CANCELLED]",
+                reducer="REPLACE",
+            )
+        },
+        nodes={
+            "ask": StepNode(
+                id="ask",
+                tool="ask-inside@1",
+                in_={},
+                out={"ending": "state.ending"},
+                next="after",
+            ),
+            "after": RouteNode(
+                id="after",
+                when=(RouteOption(if_='state.ending == "YES"', end="DONE"),),
+                otherwise=RouteTarget(end="REFUSED"),
+            ),
+        },
+        endings={
+            "DONE": Ending(outcome="SUCCESS", says="Done."),
+            "REFUSED": Ending(outcome="STOPPED", says="Refused."),
+        },
+    )
+    records = StubRecordsAdapter()
+
+    def ctx():
+        return EngineContext(
+            policy=StubPolicyAdapter(),
+            code_tool=StubCodeToolAdapter(),
+            external_tool=StubExternalToolAdapter(),
+            records=records,
+            claims=StubClaimsAdapter(),
+            registry=Registry([call_tool]),
+            identity="user:iain",
+            platform_id="tenant-1",
+        )
+
+    first = _run(
+        next_(parent, "run-gate-inside", "root", ctx(), inputs={}, host_inputs={})
+    )
+    assert (
+        first.kind is AnswerKind.AWAITING_DECISION
+        and first.scope == "root/ask"
+        and first.node_id == "ok"
+    )
+    second = _run(
+        decide(
+            parent,
+            "run-gate-inside",
+            first.scope,
+            first.node_id,
+            ctx(),
+            inputs={},
+            host_inputs={},
+            verdict=Verdict.PERMIT,
+            note=None,
+            subject="user-42",
+        )
+    )
+    assert second.kind is AnswerKind.ENDED, (
+        f"asked again: {second.kind} {second.scope} {second.node_id}"
+    )
+    assert second.ending == "DONE"
+
+    # A decision addressed to the wrong scope is refused, and the gate inside is still waiting (refused fixture).
+    run2 = "run-gate-inside-2"
+    first = _run(next_(parent, run2, "root", ctx(), inputs={}, host_inputs={}))
+    with pytest.raises((EngineRefusal, KeyError)):
+        _run(
+            decide(
+                parent,
+                run2,
+                "root",
+                first.node_id,
+                ctx(),
+                inputs={},
+                host_inputs={},
+                verdict=Verdict.PERMIT,
+                note=None,
+                subject="user-42",
+            )
+        )
+    still = _run(next_(parent, run2, "root", ctx(), inputs={}, host_inputs={}))
+    assert still.kind is AnswerKind.AWAITING_DECISION and still.scope == "root/ask"
+
+
 def test_process_call_depth_exhausted_routes_to_on_depth_exhausted():
     """§9.2: a call chain deeper than the process's own `max_depth`
     (here forced to 0) never delegates at all — it routes via
