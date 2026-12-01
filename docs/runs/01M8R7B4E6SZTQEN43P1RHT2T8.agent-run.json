@@ -24,5 +24,5 @@
     {"id": "u-1", "location": "src/sulis_workflows/engine/run.py, _advance_process_call docstring", "divergence": "A retry within one visit still re-observes the same ended child rather than re-running it", "why_not_now": "A different question (retrying a child) from a new visit; the docstring already records it as deliberate"}
   ],
   "lessons": [],
-  "where_next": {"ready_now": [], "waiting_on": ["The principal's review and merge"], "parked": [], "actions": [{"n": 1, "label": "Merge the fix", "action": "Review and merge the pull request", "source_kind": "RECOMMENDATION", "effort": "SMALL"}], "recommended_next": {"recommendation": "Merge, then release a patch version so the platform and the operations tester can pin it", "reason": "The Prototype stage needs it to reach 3 of 3", "urgency": "NOT_URGENT"}}
+  "where_next": {"ready_now": [], "waiting_on": [], "parked": [], "actions": [{"n": 1, "label": "Merge the fix", "action": "Review and merge the pull request", "source_kind": "RECOMMENDATION", "effort": "SMALL"}], "recommended_next": {"recommendation": "Merge, then release a patch version so the platform and the operations tester can pin it", "reason": "The Prototype stage needs it to reach 3 of 3", "urgency": "NOT_URGENT"}}
 }
