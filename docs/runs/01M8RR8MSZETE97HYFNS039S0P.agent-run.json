@@ -1,0 +1,22 @@
+{
+  "$schema": "docs/runs/agent-run.schema.json",
+  "apiVersion": "product-architecture/v1",
+  "kind": "AgentRun",
+  "id": "01M8RR8MSZETE97HYFNS039S0P",
+  "agent": "claude-code (interactive session)",
+  "started_at": "2026-12-01T12:11:25Z",
+  "completed_at": "2026-12-01T12:11:25Z",
+  "branch": "claude/nested-gate-decide",
+  "subjects": {"primary": {"coordinate": "src/sulis_workflows/engine/run.py", "kind": "COMPONENT", "role": "ACTED_ON", "reason": "A gate inside a called Process takes the decision addressed to its own scope (D50)"}},
+  "conformance_claim": "CONFORMS_TO_TARGET",
+  "summary_for_principal": "Fixes the fault found nesting the governing loop: approving a gate inside a called process did not count, and the same question was asked again. Now the approval reaches the gate it was given for, at any depth. Runs whose approvals are all at the top behave as before.",
+  "interpretation": {"ask_as_given": "yes, run all four. Up the limit to $10", "read_as": "Run the governing-loop cases; the nested one exposed an engine fault, fixed here as a pull request for the principal to merge", "filled_in": [{"gap": "The spec did not say which gate a decision is for when ids repeat across scopes", "assumed": "A proposed spec addition in section 9.3 and D50", "basis": "GOVERNED_DECISION"}]},
+  "decisions": [
+    {"headline": "Carry a decision with its scope for the length of one call", "problem": "decide() matched gates by id at the top level only, so a nested gate never saw its decision", "options_rejected": ["Thread a new argument through every nested drive", "Refuse gates in called Processes"], "reversibility": "TWO_WAY_DOOR", "cost_to_change": "Two helpers and one call site per entry point.", "confidence": "HIGH", "evidence": [{"tag": "VERIFIED", "claim": "The new test fails without the change and passes with it; lint, format, type check and 798 tests pass", "source": "pytest, ruff and mypy, this session, Python 3.13"}]}
+  ],
+  "flags": [{"id": "f-1", "kind": "UNVERIFIED_ASSUMPTION", "subject": "Gates inside PARALLEL branches and FOR_EACH items take the same path and should now work, but no test covers them", "need": "A test per kind, if those are used"}],
+  "measured": [{"subject": "the suite", "method": "every CI step locally", "location": "tests/", "result": "798 passed, 6 xfailed; ruff check, ruff format --check and mypy clean"}],
+  "untouched": [],
+  "lessons": [],
+  "where_next": {"ready_now": [], "waiting_on": [], "parked": [], "actions": [{"n": 1, "label": "Merge the fix", "action": "Review and merge the pull request", "source_kind": "RECOMMENDATION", "effort": "SMALL"}], "recommended_next": {"recommendation": "Merge, then a 0.13.2 release", "reason": "The nested governing loop needs it", "urgency": "NOT_URGENT"}}
+}
