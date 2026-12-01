@@ -1190,6 +1190,9 @@ def _resolve_scope(process: Process, scope: str, registry: Registry) -> _ScopeDe
                 )
             scope_def = replace(scope_def, start=for_each_node.do)
             continue
+        call_match = _CALL_SCOPE_SEGMENT_RE.match(segment)
+        if call_match is not None:
+            segment = call_match.group("node")  # a later visit of the same calling STEP
         node = scope_def.nodes.get(segment)
         if not isinstance(node, StepNode):
             raise EngineRefusal(
@@ -2016,7 +2019,7 @@ async def _advance_process_call(
             )
 
     child_scope_def, _ = _scope_def_for_mechanism(mechanism, scope_def, ctx.registry)
-    child_scope = f"{scope}/{node_id}"
+    child_scope = _call_scope(scope, node_id, baseline)
     child_inputs = _resolve_call_inputs(mechanism.inputs, run_state)
     drive_result = await _drive_scope(
         process,
@@ -2557,6 +2560,21 @@ async def _report_compose_child(
 # ---------------------------------------------------------------------- parallel and join --
 
 _BRANCH_SCOPE_SEGMENT_RE = re.compile(r"^(?P<node>.+)\.branch\[(?P<index>\d+)\]$")
+
+# A process call's child scope, per visit of the calling STEP (§9 with §7.3).
+# The first visit's child is `{scope}/{node}`, as it always was. A later
+# visit (the calling STEP re-reached by a loop, e.g. a review that sends a
+# draft back) gets `{scope}/{node}.call[{baseline}]`, where `baseline` is
+# how many attempts the calling STEP's earlier visits used (`visit_baseline`,
+# D20). Without it every visit shared one scope, and a re-reached call
+# re-read its first visit's finished child instead of running it again.
+# `baseline` is stable across replays of the same visit and across a retry
+# within it (a retry is the same visit), and strictly grows between visits.
+_CALL_SCOPE_SEGMENT_RE = re.compile(r"^(?P<node>.+)\.call\[(?P<baseline>[1-9]\d*)\]$")
+
+
+def _call_scope(scope: str, node_id: str, baseline: int) -> str:
+    return f"{scope}/{node_id}" if baseline == 0 else f"{scope}/{node_id}.call[{baseline}]"
 
 
 async def _drive_parallel_branches(

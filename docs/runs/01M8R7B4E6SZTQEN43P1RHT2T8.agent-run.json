@@ -1,0 +1,28 @@
+{
+  "$schema": "docs/runs/agent-run.schema.json",
+  "apiVersion": "product-architecture/v1",
+  "kind": "AgentRun",
+  "id": "01M8R7B4E6SZTQEN43P1RHT2T8",
+  "agent": "claude-code (interactive session)",
+  "started_at": "2026-12-01T07:15:41Z",
+  "completed_at": "2026-12-01T07:15:41Z",
+  "branch": "claude/re-reached-call-runs-again",
+  "subjects": {"primary": {"coordinate": "src/sulis_workflows/engine/run.py", "kind": "COMPONENT", "role": "ACTED_ON", "reason": "A process call re-reached by a loop now runs its child again (D49)"}},
+  "conformance_claim": "CONFORMS_TO_TARGET",
+  "summary_for_principal": "Fixes the fault found running the Prototype stage: when a reviewer sent a draft back, the step that writes the summary for the reviewer did not run again, so the old summary was shown. Now each pass runs it afresh. Runs that never loop through a call are unchanged.",
+  "interpretation": {"ask_as_given": "Can you merge and follow your recommendations", "read_as": "The recommendation was to fix the engine fault; this repo says open a pull request and never merge it, so the fix goes up for the principal to merge", "filled_in": [{"gap": "The spec did not say how a call's child scope is named", "assumed": "A proposed spec change in this pull request (section 9.3 and D49)", "basis": "GOVERNED_DECISION"}]},
+  "decisions": [
+    {"headline": "Name a later visit's child scope by the calling STEP's attempt baseline", "problem": "Every visit of a calling STEP shared one child scope, so a re-reached call re-read its first finished child", "options_rejected": ["A visit counter in run state", "Refuse loops through a call at validation"], "reversibility": "TWO_WAY_DOOR", "cost_to_change": "Two functions and a scope pattern.", "confidence": "HIGH", "evidence": [{"tag": "VERIFIED", "claim": "The new test fails without the change (the second visit ends at once) and passes with it; the full suite passes, 797 passed and 6 expected failures, the new tests included", "source": "pytest, this session, Python 3.13"}]}
+  ],
+  "flags": [
+    {"id": "f-1", "kind": "UNVERIFIED_ASSUMPTION", "subject": "Python 3.10 and 3.12 not run here; nothing version-specific was used", "need": "CI on the pull request"}
+  ],
+  "measured": [
+    {"subject": "the engine and spec suite", "method": "pytest, Python 3.13", "location": "tests/", "result": "797 passed, 6 xfailed"}
+  ],
+  "untouched": [
+    {"id": "u-1", "location": "src/sulis_workflows/engine/run.py, _advance_process_call docstring", "divergence": "A retry within one visit still re-observes the same ended child rather than re-running it", "why_not_now": "A different question (retrying a child) from a new visit; the docstring already records it as deliberate"}
+  ],
+  "lessons": [],
+  "where_next": {"ready_now": [], "waiting_on": ["The principal's review and merge"], "parked": [], "actions": [{"n": 1, "label": "Merge the fix", "action": "Review and merge the pull request", "source_kind": "RECOMMENDATION", "effort": "SMALL"}], "recommended_next": {"recommendation": "Merge, then release a patch version so the platform and the operations tester can pin it", "reason": "The Prototype stage needs it to reach 3 of 3", "urgency": "NOT_URGENT"}}
+}
