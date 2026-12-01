@@ -4030,14 +4030,19 @@ def _looping_inline_call_parent(budget: int = 1):
                 start="draft",
                 nodes={
                     "draft": StepNode(
-                        id="draft", tool="draft-note@1", in_={},
-                        out={"note": "state.note"}, end="INLINE_DONE",
+                        id="draft",
+                        tool="draft-note@1",
+                        in_={},
+                        out={"note": "state.note"},
+                        end="INLINE_DONE",
                     ),
                 },
                 state={"note": StateChannel(type="string", reducer="REPLACE")},
                 endings={"INLINE_DONE": Ending(outcome="SUCCESS", says="Inline done.")},
             ),
-            result=CallResult(outputs={"note": "state.note"}, endings={"INLINE_DONE": "DONE"}),
+            result=CallResult(
+                outputs={"note": "state.note"}, endings={"INLINE_DONE": "DONE"}
+            ),
         ),
         effect="QUERY",
         permission="workflows.call-inline.dispatch",
@@ -4052,7 +4057,9 @@ def _looping_inline_call_parent(budget: int = 1):
         },
         nodes={
             "call-inline": StepNode(
-                id="call-inline", tool="call-inline@1", in_={},
+                id="call-inline",
+                tool="call-inline@1",
+                in_={},
                 out={"note": "state.summary", "ending": "state.call_ending"},
                 next="again",
             ),
@@ -4060,8 +4067,11 @@ def _looping_inline_call_parent(budget: int = 1):
                 id="again",
                 when=(
                     RouteOption(
-                        if_="true", next="call-inline",
-                        loop=LoopSpec(budget=budget, on_exhausted=RouteTarget(end="DONE")),
+                        if_="true",
+                        next="call-inline",
+                        loop=LoopSpec(
+                            budget=budget, on_exhausted=RouteTarget(end="DONE")
+                        ),
                     ),
                 ),
             ),
@@ -4088,21 +4098,52 @@ def test_a_process_call_reached_again_by_a_loop_runs_the_child_afresh():
     visit's finished child and never ran it again: a draft sent back for
     review got the first draft's result a second time."""
     parent, ctx = _looping_inline_call_parent(budget=1)
-    first = _run(next_(parent, "run-loop-call-1", "root", ctx, inputs={}, host_inputs={}))
+    first = _run(
+        next_(parent, "run-loop-call-1", "root", ctx, inputs={}, host_inputs={})
+    )
     assert first.kind is AnswerKind.TOOL_STEP and first.scope == "root/call-inline"
 
-    second = _run(report(parent, "run-loop-call-1", first.scope, first.node_id, ctx,
-                         inputs={}, host_inputs={}, output={"note": "first draft"}))
-    assert second.kind is AnswerKind.TOOL_STEP, "the re-reached call must hand off its child again"
+    second = _run(
+        report(
+            parent,
+            "run-loop-call-1",
+            first.scope,
+            first.node_id,
+            ctx,
+            inputs={},
+            host_inputs={},
+            output={"note": "first draft"},
+        )
+    )
+    assert second.kind is AnswerKind.TOOL_STEP, (
+        "the re-reached call must hand off its child again"
+    )
     assert second.node_id == "draft"
     assert second.scope != first.scope  # each visit's child has its own scope
     assert second.scope.startswith("root/call-inline")
 
-    done = _run(report(parent, "run-loop-call-1", second.scope, second.node_id, ctx,
-                       inputs={}, host_inputs={}, output={"note": "second draft"}))
+    done = _run(
+        report(
+            parent,
+            "run-loop-call-1",
+            second.scope,
+            second.node_id,
+            ctx,
+            inputs={},
+            host_inputs={},
+            output={"note": "second draft"},
+        )
+    )
     assert done.kind is AnswerKind.ENDED and done.ending == "DONE"
-    calls = _run(ctx.records.get_attempts("run-loop-call-1", "root", "call-inline",
-                                          platform_id="tenant-1", run_id="run-loop-call-1"))
+    calls = _run(
+        ctx.records.get_attempts(
+            "run-loop-call-1",
+            "root",
+            "call-inline",
+            platform_id="tenant-1",
+            run_id="run-loop-call-1",
+        )
+    )
     assert [c.output["note"] for c in calls] == ["first draft", "second draft"]
 
 
@@ -4114,19 +4155,44 @@ def test_a_re_reached_call_keeps_its_scope_across_replays_and_a_third_visit_gets
     a = _run(next_(parent, "run-loop-call-2", "root", ctx, inputs={}, host_inputs={}))
     scopes = [a.scope]
     for note in ("one", "two"):
-        a = _run(report(parent, "run-loop-call-2", a.scope, a.node_id, ctx,
-                        inputs={}, host_inputs={}, output={"note": note}))
+        a = _run(
+            report(
+                parent,
+                "run-loop-call-2",
+                a.scope,
+                a.node_id,
+                ctx,
+                inputs={},
+                host_inputs={},
+                output={"note": note},
+            )
+        )
         assert a.kind is AnswerKind.TOOL_STEP
-        again = _run(next_(parent, "run-loop-call-2", "root", ctx, inputs={}, host_inputs={}))
+        again = _run(
+            next_(parent, "run-loop-call-2", "root", ctx, inputs={}, host_inputs={})
+        )
         assert again.scope == a.scope  # a replay sees the same open visit
         scopes.append(a.scope)
     assert len(set(scopes)) == 3
-    done = _run(report(parent, "run-loop-call-2", a.scope, a.node_id, ctx,
-                       inputs={}, host_inputs={}, output={"note": "three"}))
+    done = _run(
+        report(
+            parent,
+            "run-loop-call-2",
+            a.scope,
+            a.node_id,
+            ctx,
+            inputs={},
+            host_inputs={},
+            output={"note": "three"},
+        )
+    )
     assert done.kind is AnswerKind.ENDED and done.ending == "DONE"
 
 
-@pytest.mark.parametrize("scope", ["root/call-inline.call[0]", "root/again.call[1]", "root/call-inline.call[x]"])
+@pytest.mark.parametrize(
+    "scope",
+    ["root/call-inline.call[0]", "root/again.call[1]", "root/call-inline.call[x]"],
+)
 def test_a_made_up_or_misplaced_call_scope_is_refused(scope):
     """A `.call[n]` segment names a later visit of a process-calling STEP and
     nothing else: n is never 0 (the first visit has no suffix), and it never
@@ -4134,8 +4200,18 @@ def test_a_made_up_or_misplaced_call_scope_is_refused(scope):
     parent, ctx = _looping_inline_call_parent(budget=1)
     _run(next_(parent, "run-loop-call-3", "root", ctx, inputs={}, host_inputs={}))
     with pytest.raises(EngineRefusal):
-        _run(report(parent, "run-loop-call-3", scope, "draft", ctx,
-                    inputs={}, host_inputs={}, output={"note": "x"}))
+        _run(
+            report(
+                parent,
+                "run-loop-call-3",
+                scope,
+                "draft",
+                ctx,
+                inputs={},
+                host_inputs={},
+                output={"note": "x"},
+            )
+        )
 
 
 def test_process_call_depth_exhausted_routes_to_on_depth_exhausted():
